@@ -1,30 +1,20 @@
-from logstats import parse_event, count_levels, top_errors, format_report
+from logstats import count_levels, format_report, top_errors
 
-try:
-    file_name = input('Введите имя файла:').strip()
+path = input().strip()
 
-except KeyboardInterrupt:
-    print("\nВвод прерван пользователем.")
-
-with open(file_name, 'r', encoding='utf-8') as log:
+with open(path, encoding="utf-8") as log:
     counts = count_levels(log)
-
-with open(file_name, 'r', encoding='utf-8') as log:
+with open(path, encoding="utf-8") as log:
     errors = top_errors(log, 3)
 
-total = 0
+total_lines = sum(counts.values())
+level_error_count = counts.get("ERROR", 0)
+broken_count = counts.get("BROKEN", 0)
+print(total_lines)
+print(level_error_count)
+print(broken_count)
 
-for level in counts:
-    total += counts[level]
-    
-error_count = counts['ERROR']
-broken = counts['BROKEN']
+report_text = format_report(counts, errors)
+with open("report.txt", "w", encoding="utf-8") as out:
+    out.write(report_text)
 
-print(total)
-print(error_count)
-print(broken)
-
-report = format_report(counts, errors)
-
-with open('report.txt', 'w', encoding='utf-8') as file:
-    file.write(report)
