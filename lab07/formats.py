@@ -1,74 +1,99 @@
 import json
-import re
 
 
 def csv_to_records(text):
-    lines = [line for line in text.splitlines() if line.strip()]
-    if not lines:
+    if text.strip() == '':
         return []
-    head = [h.strip() for h in lines[0].split(',')]
-    data = []
+
+    lines = text.strip().split('\n')
+    names = lines[0].split(',')
+    records = []
+
+    for i in range(len(names)):
+        names[i] = names[i].strip()
+
     for line in lines[1:]:
-        values = [v.strip() for v in line.split(',')]
-        data.append(dict(zip(head, values)))
-    return data
+        values = line.split(',')
+        record = {}
 
+        for i in range(len(names)):
+            record[names[i]] = values[i].strip()
 
-def _convert(value):
-    value = value.strip()
-    low = value.lower()
-    if low in ('true', 'yes'):
-        return True
-    if low in ('false', 'no'):
-        return False
-    if re.fullmatch(r'-?\d+', value):
-        return int(value)
-    if re.fullmatch(r'-?\d+\.\d+', value):
-        return float(value)
-    return value
+        records.append(record)
+
+    return records
 
 
 def parse_settings(lines):
     settings = {}
-    current_list = None
+    key = ''
+
     for line in lines:
-        line = line.split('#', 1)[0].strip()
-        if not line:
+        line = line.split('#')[0].strip()
+
+        if line == '':
             continue
-        if line.startswith('-'):
-            if current_list is not None:
-                current_list.append(_convert(line[1:]))
-            continue
-        key, _, value = line.partition(':')
-        key = key.strip()
-        value = value.strip()
-        if value == '':
-            current_list = []
-            settings[key] = current_list
+
+        if line.startswith('- '):
+            value = line[2:].strip()
+
+            if value.isdigit():
+                value = int(value)
+            elif value.lower() == 'true' or value.lower() == 'yes':
+                value = True
+            elif value.lower() == 'false' or value.lower() == 'no':
+                value = False
+            else:
+                try:
+                    value = float(value.replace(',', '.'))
+                except ValueError:
+                    pass
+
+            settings[key].append(value)
+
         else:
-            current_list = None
-            settings[key] = _convert(value)
+            parts = line.split(':', 1)
+            key = parts[0].strip()
+            value = parts[1].strip()
+
+            if value == '':
+                settings[key] = []
+            else:
+                if value.isdigit():
+                    value = int(value)
+                elif value.lower() == 'true' or value.lower() == 'yes':
+                    value = True
+                elif value.lower() == 'false' or value.lower() == 'no':
+                    value = False
+                else:
+                    try:
+                        value = float(value.replace(',', '.'))
+                    except ValueError:
+                        pass
+
+                settings[key] = value
+
     return settings
 
 
 def merge_by_key(rows, extra, key='id'):
     result = []
+
     for row in rows:
-        info = extra.get(row.get(key))
-        if info is None:
-            info = extra.get(str(row.get(key)), {})
-        result.append({**info, **row})
+        new_row = row.copy()
+
+        if key in row:
+            value = row[key]
+
+            if value in extra:
+                for name in extra[value]:
+                    if name not in new_row:
+                        new_row[name] = extra[value][name]
+
+        result.append(new_row)
+
     return result
 
 
 def records_to_json(records):
     return json.dumps(records, ensure_ascii=False, indent=2, sort_keys=True)
-
-
-if __name__ == '__main__':
-    print(csv_to_records("id,город\n1,Азов\n2,Шахты\n"))
-    print(parse_settings(["# отчёт", "title: Отчёт за март", "decimals: 1",
-                          "active: true", "columns:", "  - город", "  - цена"]))
-    print(merge_by_key([{"id": "1", "город": "Азов"}],
-                       {"1": {"регион": "Ростовская"}}, "id"))
-    print(records_to_json([{"id": "1", "город": "Азов"}]))
